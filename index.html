@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>聖經大會考 - v14 AI 出題版</title>
+    <style>
+        :root {
+            --red: #e21b3c; --blue: #1368ce; --yellow: #d89e00; --green: #26890c;
+            --bg: #f0f4ff; --dark: #333; --accent: #4b6cb7;
+        }
+        * { box-sizing: border-box; }
+        body { font-family: 'Microsoft JhengHei', sans-serif; margin: 0; padding: 0; background: var(--bg); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+        /* ===== 設定頁 ===== */
+        #setup-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; background: linear-gradient(135deg, #4b6cb7, #182848); color: white; padding: 20px; text-align: center; overflow-y: auto; }
+        .setup-box { background: rgba(0,0,0,0.4); padding: 25px; border-radius: 15px; width: 90%; max-width: 480px; backdrop-filter: blur(5px); box-shadow: 0 8px 32px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); }
+        .setup-box h2 { margin: 0 0 20px; font-size: 1.1rem; color: #f0c040; }
+        .input-group { margin-bottom: 14px; text-align: left; }
+        .input-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.88rem; color: #ccc; }
+        .range-row { display: flex; align-items: center; gap: 8px; }
+        .range-row span { white-space: nowrap; font-size: 0.9rem; }
+        select, input { padding: 10px 12px; border-radius: 8px; border: none; font-size: 1rem; background: #fff; color: #333; outline: none; width: 100%; }
+        .range-row input { text-align: center; }
+        .api-note { font-size: 0.75rem; color: #aaa; margin-top: 4px; }
+        .api-note a { color: #8ab4f8; }
+
+        button.start-btn { background: #f39c12; color: #fff; padding: 14px; font-size: 1.15rem; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 12px; box-shadow: 0 4px 0 #d35400; transition: transform 0.1s; }
+        button.start-btn:active { transform: translateY(4px); box-shadow: none; }
+        button.start-btn:disabled { background: #7f8c8d; cursor: not-allowed; box-shadow: none; }
+
+        .type-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .type-chip { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); border-radius: 20px; padding: 5px 12px; font-size: 0.8rem; cursor: pointer; transition: background 0.2s; user-select: none; }
+        .type-chip.active { background: #f39c12; border-color: #f39c12; }
+
+        /* ===== 等待 AI 出題 ===== */
+        #loading-screen { display: none; flex-direction: column; align-items: center; justify-content: center; height: 100%; background: linear-gradient(135deg, #182848, #4b6cb7); color: white; text-align: center; padding: 30px; }
+        .spinner { width: 60px; height: 60px; border: 6px solid rgba(255,255,255,0.2); border-top-color: #f39c12; border-radius: 50%; animation: spin 0.9s linear infinite; margin-bottom: 20px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #loading-msg { font-size: 1.1rem; line-height: 1.8; color: #ddd; }
+
+        /* ===== 遊戲頁 ===== */
+        #game-screen { display: none; flex-direction: column; height: 100%; }
+        .header { background: white; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1); font-weight: bold; font-size: 1.1rem; }
+        .timer-bar { height: 8px; background: #f39c12; width: 100%; transition: width 0.1s linear; }
+        .question-area { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 20px 10px; background: white; margin: 14px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; overflow-y: auto; line-height: 1.7; }
+        .q-type-badge { font-size: 0.8rem; padding: 3px 10px; border-radius: 12px; margin-bottom: 10px; font-weight: bold; }
+        .badge-fill { background: #e8f4fd; color: #1368ce; }
+        .badge-name { background: #fdf3e8; color: #d35400; }
+        .badge-ai { background: #eafaf1; color: #26890c; }
+        #question-text { font-size: 1.3rem; font-weight: bold; color: var(--dark); }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; height: 38vh; }
+        .option-btn { border: none; color: white; font-size: 1.1rem; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 0 rgba(0,0,0,0.2); transition: opacity 0.2s; border-radius: 8px; padding: 10px; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); word-break: break-all; line-height: 1.4; }
+        .option-btn:hover { opacity: 0.93; }
+        .option-btn:active { transform: translateY(3px); box-shadow: none; }
+        .btn-red { background: var(--red); } .btn-blue { background: var(--blue); } .btn-yellow { background: var(--yellow); } .btn-green { background: var(--green); }
+
+        /* ===== 結果、結束 ===== */
+        #result-overlay, #final-screen { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); color: white; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; padding: 24px; }
+        #final-screen { background: #182848; }
+        .result-icon { font-size: 5rem; margin-bottom: 16px; }
+        .correct { color: var(--green); } .wrong { color: var(--red); }
+        #correct-answer-text { font-size: 1.2rem; color: #ddd; margin-top: 10px; line-height: 1.7; max-width: 480px; }
+
+        #debug-area { margin-top: 14px; font-size: 0.75rem; color: #aaa; max-width: 480px; word-break: break-all; }
+    </style>
+</head>
+<body>
+
+<!-- ===== 設定頁 ===== -->
+<div id="setup-screen">
+    <h1 style="margin-bottom:6px;">🛡️ 聖經大會考</h1>
+    <p style="margin:0 0 18px; font-size:0.85rem; color:#aaa;">v14 · AI 出題版</p>
+
+    <div class="setup-box">
+        <h2>⚙️ 考試設定</h2>
+
+        <!-- 起訖範圍 -->
+        <div class="input-group">
+            <label>📖 考試範圍（起）</label>
+            <div class="range-row">
+                <select id="book-start" style="flex:1;" onchange="onRangeChange()"></select>
+                <span>第</span>
+                <input type="number" id="chap-start" value="1" min="1" style="width:60px;">
+                <span>章</span>
+            </div>
+        </div>
+        <div class="input-group">
+            <label>📖 考試範圍（訖）</label>
+            <div class="range-row">
+                <select id="book-end" style="flex:1;" onchange="onRangeChange()"></select>
+                <span>第</span>
+                <input type="number" id="chap-end" value="1" min="1" style="width:60px;">
+                <span>章</span>
+            </div>
+        </div>
+        <div class="api-note" id="range-hint" style="color:#aaa; margin-bottom:8px;"></div>
+
+        <!-- 題數 -->
+        <div class="input-group">
+            <label>🔢 考試題數</label>
+            <select id="count-select">
+                <option value="5">5 題</option>
+                <option value="10" selected>10 題</option>
+                <option value="20">20 題</option>
+                <option value="999">範圍內全部</option>
+            </select>
+        </div>
+
+        <!-- 題型 -->
+        <div class="input-group">
+            <label>🎯 題型（可多選）</label>
+            <div class="type-row">
+                <div class="type-chip active" data-type="fill" onclick="toggleType(this)">📝 填空題</div>
+                <div class="type-chip active" data-type="name" onclick="toggleType(this)">👤 人名題</div>
+            </div>
+        </div>
+
+        <button class="start-btn" id="start-btn" onclick="startQuizFlow()">開始讀取並考試</button>
+    </div>
+
+    <div id="debug-area"></div>
+</div>
+
+<!-- ===== AI 出題等待頁 ===== -->
+<div id="loading-screen">
+    <div class="spinner"></div>
+    <div id="loading-msg">正在讀取聖經經文…</div>
+</div>
+
+<!-- ===== 遊戲頁 ===== -->
+<div id="game-screen">
+    <div class="header">
+        <span id="question-count">Q: 0/0</span>
+        <span id="score-display">分數：0</span>
+    </div>
+    <div class="timer-bar" id="timer-bar"></div>
+    <div class="question-area">
+        <div id="q-type-badge" class="q-type-badge badge-fill">📝 填空題</div>
+        <div id="question-text"></div>
+    </div>
+    <div class="options-grid">
+        <button class="option-btn btn-red"    onclick="checkAnswer(0)"></button>
+        <button class="option-btn btn-blue"   onclick="checkAnswer(1)"></button>
+        <button class="option-btn btn-yellow" onclick="checkAnswer(2)"></button>
+        <button class="option-btn btn-green"  onclick="checkAnswer(3)"></button>
+    </div>
+</div>
+
+<!-- ===== 結果浮層 ===== -->
+<div id="result-overlay">
+    <div id="result-icon" class="result-icon"></div>
+    <h2 id="result-msg"></h2>
+    <p id="correct-answer-text"></p>
+    <button class="start-btn" style="max-width:300px;" onclick="nextQuestion()">下一題 →</button>
+</div>
+
+<!-- ===== 結束頁 ===== -->
+<div id="final-screen">
+    <h1>🎉 考試結束！</h1>
+    <h2 style="font-size:3rem; margin:20px 0;" id="final-score">0</h2>
+    <p id="final-summary" style="color:#aaa; margin-bottom:20px;"></p>
+    <button class="start-btn" style="max-width:300px;" onclick="location.reload()">回主選單</button>
+</div>
+
+<script>
+// ========================= 書卷資料 =========================
+const bibleBooks = [
+    {n:"創世記",id:1},{n:"出埃及記",id:2},{n:"利未記",id:3},{n:"民數記",id:4},{n:"申命記",id:5},
+    {n:"約書亞記",id:6},{n:"士師記",id:7},{n:"路得記",id:8},{n:"撒母耳記上",id:9},{n:"撒母耳記下",id:10},
+    {n:"列王紀上",id:11},{n:"列王紀下",id:12},{n:"歷代志上",id:13},{n:"歷代志下",id:14},{n:"以斯拉記",id:15},
+    {n:"尼希米記",id:16},{n:"以斯帖記",id:17},{n:"約伯記",id:18},{n:"詩篇",id:19},{n:"箴言",id:20},
+    {n:"傳道書",id:21},{n:"雅歌",id:22},{n:"以賽亞書",id:23},{n:"耶利米書",id:24},{n:"耶利米哀歌",id:25},
+    {n:"以西結書",id:26},{n:"但以理書",id:27},{n:"何西阿書",id:28},{n:"約珥書",id:29},{n:"阿摩司書",id:30},
+    {n:"俄巴底亞書",id:31},{n:"約拿書",id:32},{n:"彌迦書",id:33},{n:"那鴻書",id:34},{n:"哈巴谷書",id:35},
+    {n:"西番雅書",id:36},{n:"哈該書",id:37},{n:"撒迦利亞書",id:38},{n:"瑪拉基書",id:39},
+    {n:"馬太福音",id:40},{n:"馬可福音",id:41},{n:"路加福音",id:42},{n:"約翰福音",id:43},{n:"使徒行傳",id:44},
+    {n:"羅馬書",id:45},{n:"哥林多前書",id:46},{n:"哥林多後書",id:47},{n:"加拉太書",id:48},{n:"以弗所書",id:49},
+    {n:"腓立比書",id:50},{n:"歌羅西書",id:51},{n:"帖撒羅尼迦前書",id:52},{n:"帖撒羅尼迦後書",id:53},{n:"提摩太前書",id:54},
+    {n:"提摩太後書",id:55},{n:"提多書",id:56},{n:"腓利門書",id:57},{n:"希伯來書",id:58},{n:"雅各書",id:59},
+    {n:"彼得前書",id:60},{n:"彼得後書",id:61},{n:"約翰一書",id:62},{n:"約翰二書",id:63},{n:"約翰三書",id:64},
+    {n:"猶大書",id:65},{n:"啟示錄",id:66}
+];
+
+// ========================= 聖經人名清單 =========================
+const BIBLE_NAMES = [
+    "耶穌","神","上帝","主","基督","彌賽亞",
+    // 舊約人名
+    "亞當","夏娃","該隱","亞伯","挪亞","亞伯拉罕","以撒","雅各","以色列",
+    "約瑟","摩西","亞倫","約書亞","大衛","掃羅","所羅門","以利亞","以利沙",
+    "以賽亞","耶利米","但以理","以西結","何西阿","阿摩司","約拿","彌迦",
+    "路得","拿俄米","波阿斯","以斯帖","末底改","以斯拉","尼希米","哈拿",
+    "撒母耳","掃羅","約拿單","烏利亞","拔示巴","所羅門","羅波安","耶羅波安",
+    "亞哈","耶洗別","拿伯","以利亞","哈匝利","耶戶","約阿施","希西家","約西亞",
+    "以賽亞","米該雅","拿鴻","哈巴谷","西番雅","哈該","撒迦利亞","瑪拉基",
+    "夏甲","以實瑪利","利百加","拉結","利亞","底波拉","參孫","基甸","約書亞",
+    "喇合","示劍","耶弗他","俄陀聶","以笏","珊迦",
+    // 新約人名
+    "彼得","西門","安得烈","雅各","約翰","腓力","巴多羅買","馬太","多馬",
+    "達太","奮銳黨的西門","猶大","以色加略人猶大","馬利亞","約瑟夫","施洗約翰",
+    "撒迦利亞","以利沙伯","希律","撒但","該亞法","彼拉多","馬大","拉撒路",
+    "尼哥德慕","撒瑪利亞婦人","抹大拉的馬利亞","西底太","亞拿","百夫長",
+    "保羅","巴拿巴","西拉","提摩太","提多","路加","馬可","亞波羅","百基拉",
+    "亞居拉","腓利門","阿尼西母","以巴弗提","提摩太","利底亞","腓力執事",
+    "哥尼流","西門皮匠","亞拿尼亞","撒非喇","革老丟","腓力王","阿格力帕",
+    "非斯都","猶推古","以弗所人德米丟","亞歷山大","腓利門"
+];
+
+// 停用詞（填空題跳過這些）
+const STOP_WORDS = new Set([
+    "的","了","在","是","我","他","她","它","你","我們","你們","他們","她們",
+    "這","那","都","也","和","與","並","或","但","因","就","從","到","為",
+    "有","沒","不","所","其","更","又","再","則","以","之","於","及","等",
+    "便","即","雖","雖然","因為","所以","但是","如果","如此","這樣","那樣",
+    "上","下","中","來","去","裡","外","裡面","外面","的人","的事","的話"
+]);
+
+// ========================= 每本書的章數 =========================
+const BOOK_CHAPTERS = [
+    50,40,27,36,34, 24,21,4,31,24, 22,25,29,36,10,
+    13,10,42,150,31, 12,8,66,52,5, 48,12,14,3,9,
+    1,4,7,3,3, 3,2,14,4,
+    28,16,24,21,28, 16,16,13,6,6, 4,4,5,3,6, 4,3,1,13,5, 5,3,5,1,1, 1,22
+];
+
+// ========================= 全域狀態 =========================
+let currentQuestions = [];
+let currentIndex = 0;
+let score = 0;
+let timerInterval;
+let enabledTypes = new Set(["fill","name"]);
+
+// ========================= 初始化書卷選單 =========================
+(function initSelects(){
+    ['book-start','book-end'].forEach((id, idx) => {
+        const sel = document.getElementById(id);
+        bibleBooks.forEach(b => {
+            const opt = document.createElement('option');
+            opt.value = b.id; opt.text = b.n;
+            if(b.id === (idx === 0 ? 40 : 40)) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    });
+    onRangeChange();
+})();
+
+function onRangeChange() {
+    const startId = parseInt(document.getElementById('book-start').value);
+    const endId   = parseInt(document.getElementById('book-end').value);
+    const chapEnd = document.getElementById('chap-end');
+    // 更新訖章節上限
+    if(!isNaN(endId)) {
+        const maxChap = BOOK_CHAPTERS[endId - 1] || 1;
+        chapEnd.max = maxChap;
+        if(parseInt(chapEnd.value) > maxChap) chapEnd.value = maxChap;
+    }
+    // 顯示提示
+    const hint = document.getElementById('range-hint');
+    if(!isNaN(startId) && !isNaN(endId)) {
+        const chapCount = estimateChapters(startId, endId);
+        hint.textContent = `📊 預估範圍約 ${chapCount} 章（超過 20 章將隨機抽樣）`;
+    }
+}
+
+function estimateChapters(startBookId, endBookId) {
+    let total = 0;
+    for(let id = startBookId; id <= endBookId; id++) {
+        total += BOOK_CHAPTERS[id - 1] || 0;
+    }
+    return total;
+}
+
+// ========================= 題型切換 =========================
+function toggleType(el) {
+    const t = el.dataset.type;
+    if(enabledTypes.has(t)) {
+        if(enabledTypes.size <= 1) return;
+        enabledTypes.delete(t);
+        el.classList.remove('active');
+    } else {
+        enabledTypes.add(t);
+        el.classList.add('active');
+    }
+}
+
+// ========================= 主流程 =========================
+async function startQuizFlow() {
+    const startBookId = parseInt(document.getElementById('book-start').value);
+    const endBookId   = parseInt(document.getElementById('book-end').value);
+    const startC      = parseInt(document.getElementById('chap-start').value);
+    const endC        = parseInt(document.getElementById('chap-end').value);
+    const count       = parseInt(document.getElementById('count-select').value);
+
+    if(isNaN(startBookId) || isNaN(endBookId)) { alert("請選擇書卷！"); return; }
+    if(endBookId < startBookId || (endBookId === startBookId && endC < startC)) {
+        alert("訖的範圍不能早於起的範圍！"); return;
+    }
+
+    document.getElementById('setup-screen').style.display = 'none';
+    document.getElementById('loading-screen').style.display = 'flex';
+    setLoadingMsg("📖 正在讀取聖經經文…");
+
+    // 建立要抓的章節清單（startBook:startChap → endBook:endChap）
+    const chapList = [];
+    for(let bid = startBookId; bid <= endBookId; bid++) {
+        const maxC = BOOK_CHAPTERS[bid - 1] || 1;
+        const fromC = (bid === startBookId) ? startC : 1;
+        const toC   = (bid === endBookId)   ? Math.min(endC, maxC) : maxC;
+        for(let c = fromC; c <= toC; c++) chapList.push({ bookId: bid, chap: c });
+    }
+
+    // 若章數超過 20，隨機抽樣避免等太久
+    const MAX_FETCH = 20;
+    const fetchList = chapList.length > MAX_FETCH
+        ? chapList.sort(() => Math.random() - 0.5).slice(0, MAX_FETCH)
+        : chapList;
+
+    setLoadingMsg(`📖 讀取中（共 ${fetchList.length} 章）…`);
+
+    let verses = [];
+    try {
+        for(const { bookId, chap } of fetchList) {
+            const bookName = bibleBooks.find(b => b.id === bookId)?.n || '';
+            setLoadingMsg(`📖 讀取 ${bookName} 第 ${chap} 章…`);
+            const url = `https://bolls.life/get-chapter/CUV/${bookId}/${chap}/`;
+            const ctrl = new AbortController();
+            const tid = setTimeout(() => ctrl.abort(), 10000);
+            const res = await fetch(url, { signal: ctrl.signal });
+            clearTimeout(tid);
+            if(!res.ok) continue;
+            const data = await res.json();
+            if(data && data.length > 0) {
+                data.forEach(v => {
+                    const clean = v.text.replace(/\s+/g,'').trim();
+                    if(clean.length >= 8) {
+                        const bName = bibleBooks.find(b => b.id === bookId)?.n || '聖經';
+                        verses.push({ text: clean, ref: `第${chap}章第${v.verse}節`, fullRef: `${bName} 第${chap}章第${v.verse}節`, bookId, chap, verse: v.verse, bookName: bName });
+                    }
+                });
+            }
+        }
+    } catch(e) { /* 繼續用已抓到的 */ }
+
+    // 備用離線資料
+    if(verses.length === 0) {
+        verses = [
+            {text:"耶穌看見這許多的人，就上了山，既已坐下，門徒到他跟前來。",ref:"第5章第1節",fullRef:"馬太福音 第5章第1節",bookId:40,chap:5,verse:1,bookName:"馬太福音"},
+            {text:"虛心的人有福了，因為天國是他們的。",ref:"第5章第3節",fullRef:"馬太福音 第5章第3節",bookId:40,chap:5,verse:3,bookName:"馬太福音"},
+            {text:"哀慟的人有福了，因為他們必得安慰。",ref:"第5章第4節",fullRef:"馬太福音 第5章第4節",bookId:40,chap:5,verse:4,bookName:"馬太福音"},
+            {text:"溫柔的人有福了，因為他們必承受地土。",ref:"第5章第5節",fullRef:"馬太福音 第5章第5節",bookId:40,chap:5,verse:5,bookName:"馬太福音"},
+        ];
+        setLoadingMsg("⚠️ 網路不穩，使用備用題目…");
+        await new Promise(r => setTimeout(r, 1000));
+    }
+
+    setLoadingMsg("🔨 正在產生題目…");
+    await new Promise(r => setTimeout(r, 30));
+
+    const allQuestions = [];
+    if(enabledTypes.has('fill')) allQuestions.push(...generateFillQuestions(verses));
+    if(enabledTypes.has('name')) allQuestions.push(...generateNameQuestions(verses));
+
+    if(allQuestions.length === 0) {
+        alert("沒有產生任何題目，請試試其他範圍。");
+        location.reload(); return;
+    }
+
+    shuffle(allQuestions);
+    const limit = count === 999 ? allQuestions.length : Math.min(count, allQuestions.length);
+    currentQuestions = allQuestions.slice(0, limit);
+
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('game-screen').style.display = 'flex';
+    startGameLoop();
+}
+
+function setLoadingMsg(msg) {
+    document.getElementById('loading-msg').innerHTML = msg;
+}
+
+// ========================= 填空題產生器 =========================
+function generateFillQuestions(verses) {
+    const questions = [];
+    const wordBag = buildWordBag(verses);
+
+    for(const v of verses) {
+        const target = pickFillTarget(v.text);
+        if(!target) continue;
+
+        const displayQ = v.text.replace(target, "______");
+        const opts = buildOptions(target, wordBag, 4);
+        const correctIdx = opts.indexOf(target);
+
+        questions.push({
+            type: 'fill',
+            q: `${displayQ}\n（${v.fullRef}）`,
+            opts,
+            ansText: target,
+            correctIdx,
+            ref: v.fullRef
+        });
+    }
+    return questions;
+}
+
+function pickFillTarget(text) {
+    // 優先找 2-4 個字的片段，排除停用詞
+    const parts = text.split(/[，、。：；？！「」『』〔〕【】\s]+/).filter(p => p.length >= 2 && p.length <= 6);
+    const good = parts.filter(p => {
+        if(STOP_WORDS.has(p)) return false;
+        // 包含至少一個聖經人名則加分（不直接用，但留著）
+        return true;
+    });
+
+    // 優先選含動詞、名詞感的詞（簡單啟發式：不全是常見字）
+    const priority = good.filter(p => BIBLE_NAMES.some(n => p.includes(n)) || p.length >= 3);
+    const pool = priority.length > 0 ? priority : good;
+    if(pool.length === 0) return null;
+    return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function buildWordBag(verses) {
+    const bag = [...BIBLE_NAMES.slice(0,30)];
+    verses.forEach(v => {
+        const parts = v.text.split(/[，、。：；？！「」『』\s]+/);
+        parts.forEach(p => {
+            if(p.length >= 2 && p.length <= 5 && !STOP_WORDS.has(p)) bag.push(p);
+        });
+    });
+    return bag;
+}
+
+function buildOptions(correct, wordBag, n) {
+    const opts = [correct];
+    const shuffled = [...wordBag].sort(()=>Math.random()-0.5);
+    for(const w of shuffled) {
+        if(opts.length >= n) break;
+        if(!opts.includes(w) && w !== correct) opts.push(w);
+    }
+    while(opts.length < n) opts.push(BIBLE_NAMES[Math.floor(Math.random()*BIBLE_NAMES.length)]);
+    return opts.sort(()=>Math.random()-0.5);
+}
+
+// ========================= 人名題產生器 =========================
+function generateNameQuestions(verses) {
+    const questions = [];
+    const namesInPassage = [];
+
+    verses.forEach(v => {
+        BIBLE_NAMES.forEach(name => {
+            if(v.text.includes(name) && !namesInPassage.includes(name)) namesInPassage.push(name);
+        });
+    });
+
+    if(namesInPassage.length < 2) return questions;
+
+    for(const v of verses) {
+        const found = BIBLE_NAMES.filter(n => v.text.includes(n));
+        if(found.length === 0) continue;
+
+        const target = found[Math.floor(Math.random() * found.length)];
+        const displayQ = v.text.replace(new RegExp(target.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'g'), "______");
+
+        const wrongPool = BIBLE_NAMES.filter(n => n !== target && !found.includes(n));
+        const opts = buildOptions(target, wrongPool, 4);
+        const correctIdx = opts.indexOf(target);
+
+        questions.push({
+            type: 'name',
+            q: `${displayQ}\n（${v.fullRef}）`,
+            opts,
+            ansText: target,
+            correctIdx,
+            ref: v.fullRef
+        });
+        if(questions.length >= 20) break;
+    }
+    return questions;
+}
+
+// ========================= 遊戲邏輯 =========================
+function startGameLoop() { currentIndex = 0; score = 0; loadQuestionUI(); }
+
+function loadQuestionUI() {
+    if(currentIndex >= currentQuestions.length) { endGame(); return; }
+
+    const q = currentQuestions[currentIndex];
+    document.getElementById('question-count').innerText = `Q ${currentIndex+1} / ${currentQuestions.length}`;
+    document.getElementById('score-display').innerText = `分數：${score}`;
+    document.getElementById('question-text').innerText = q.q;
+
+    // 題型標籤
+    const badge = document.getElementById('q-type-badge');
+    if(q.type === 'fill')       { badge.textContent = '📝 填空題'; badge.className = 'q-type-badge badge-fill'; }
+    else if(q.type === 'name')  { badge.textContent = '👤 人名題'; badge.className = 'q-type-badge badge-name'; }
+    else                        { badge.textContent = '💡 AI 觀念題'; badge.className = 'q-type-badge badge-ai'; }
+
+    const btns = document.getElementsByClassName('option-btn');
+    for(let i=0; i<4; i++) {
+        btns[i].innerText = q.opts[i] || '';
+        btns[i].disabled = false;
+        btns[i].style.opacity = '1';
+    }
+
+    startTimer();
+}
+
+function startTimer() {
+    const bar = document.getElementById('timer-bar');
+    let width = 100; bar.style.width = '100%';
+    if(timerInterval) clearInterval(timerInterval);
+    const step = 100 / 200;
+    timerInterval = setInterval(() => {
+        width -= step; bar.style.width = width + '%';
+        if(width <= 0) { clearInterval(timerInterval); handleTimeOut(); }
+    }, 100);
+}
+
+function checkAnswer(idx) {
+    clearInterval(timerInterval);
+    const q = currentQuestions[currentIndex];
+    const isCorrect = (idx === q.correctIdx);
+    const highlighted = q.q.replace("______", `<span style="color:#e21b3c;font-weight:bold;text-decoration:underline;">${q.ansText}</span>`);
+    showResultOverlay(isCorrect, highlighted);
+}
+
+function handleTimeOut() {
+    const q = currentQuestions[currentIndex];
+    const highlighted = q.q.replace("______", `<span style="color:#e21b3c;font-weight:bold;text-decoration:underline;">${q.ansText}</span>`);
+    showResultOverlay(false, highlighted);
+}
+
+function showResultOverlay(isCorrect, fullSentence) {
+    const overlay = document.getElementById('result-overlay');
+    const icon  = document.getElementById('result-icon');
+    const msg   = document.getElementById('result-msg');
+    const det   = document.getElementById('correct-answer-text');
+    overlay.style.display = 'flex';
+    if(isCorrect) {
+        const bonus = Math.floor(parseFloat(document.getElementById('timer-bar').style.width)) || 0;
+        score += 100 + bonus;
+        icon.textContent = '✅'; icon.className = 'result-icon correct';
+        msg.textContent = '答對了！'; msg.style.color = '#26890c';
+    } else {
+        icon.textContent = '❌'; icon.className = 'result-icon wrong';
+        msg.textContent = '可惜，答錯了…'; msg.style.color = '#e21b3c';
+    }
+    det.innerHTML = fullSentence;
+}
+
+function nextQuestion() {
+    document.getElementById('result-overlay').style.display = 'none';
+    currentIndex++;
+    loadQuestionUI();
+}
+
+function endGame() {
+    document.getElementById('game-screen').style.display = 'none';
+    const fs = document.getElementById('final-screen');
+    fs.style.display = 'flex';
+    document.getElementById('final-score').textContent = score;
+    const correct = currentQuestions.filter((_,i) => i < currentIndex).length; // rough
+    document.getElementById('final-summary').textContent = `共 ${currentQuestions.length} 題`;
+}
+
+// ========================= 工具函式 =========================
+function shuffle(arr) { for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]; } }
+</script>
+</body>
+</html>
